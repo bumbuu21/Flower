@@ -1,0 +1,288 @@
+/* ── Menu / tutorial / results screens ──────────────────────────────── */
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen--menu,
+.screen--howto,
+.screen--over {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+  overflow-y: auto;
+}
+
+.menu-card {
+  position: relative;
+  z-index: 2;
+  width: min(440px, 100%);
+  padding: 2.4rem 1.9rem 2rem;
+  text-align: center;
+  background: rgba(255, 252, 250, 0.86);
+  backdrop-filter: blur(9px);
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  animation: pop-in 0.5s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.menu-card--wide {
+  width: min(560px, 100%);
+}
+
+/* One row: bloom · text · bloom. The blooms flank the words so the heading
+   stays optically centred, and the text never wraps onto its own line. */
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.32em;
+  font-size: clamp(1.15rem, 5.2vw, 1.8rem);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.title__flower {
+  flex: none;
+  font-size: 0.82em;
+  line-height: 1;
+}
+
+.title__text {
+  white-space: nowrap;
+  /* Gradient lives here, not on .title, so the emoji keep their own colours. */
+  background: linear-gradient(120deg, var(--pink-deep), var(--lavender-deep) 60%, var(--sage-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-bottom: 0.06em;
+}
+
+.title--sm {
+  font-size: clamp(1.1rem, 4.6vw, 1.6rem);
+}
+
+.subtitle {
+  margin-top: 0.55rem;
+  font-size: 1rem;
+  font-style: italic;
+  color: var(--ink-soft);
+}
+
+.greeting {
+  margin: 1.5rem auto 1.1rem;
+  padding: 1rem 1.2rem;
+  max-width: 360px;
+  font-size: clamp(1.15rem, 4.6vw, 1.42rem);
+  font-weight: 800;
+  line-height: 1.35;
+  text-wrap: balance;
+  color: var(--ink);
+  background: linear-gradient(135deg, #fdeef3, #f0ebfa);
+  border: 1.5px solid rgba(236, 143, 174, 0.28);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  animation: soft-pulse 3.4s ease-in-out infinite;
+}
+
+.menu-card__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  align-items: center;
+  margin-top: 1.3rem;
+}
+
+.menu-card__buttons .btn {
+  width: min(280px, 100%);
+}
+
+.scores-card {
+  margin-top: 1.2rem;
+  padding: 1rem 1.1rem;
+  text-align: left;
+  background: var(--cream-deep);
+  border-radius: var(--radius);
+  animation: pop-in 0.3s ease both;
+}
+
+.scores-card__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.34rem 0;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+.scores-card__row strong {
+  color: var(--ink);
+}
+
+.scores-card__empty {
+  font-size: 0.94rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* Drifting background petals on the menu */
+.petals {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.petals__item {
+  position: absolute;
+  top: -12%;
+  left: calc(6% + var(--i) * 11.5%);
+  font-size: clamp(1.1rem, 3vw, 1.7rem);
+  opacity: 0.55;
+  animation: drift 15s linear infinite;
+  animation-delay: calc(var(--i) * -1.9s);
+}
+
+@keyframes drift {
+  0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; }
+  12% { opacity: 0.6; }
+  85% { opacity: 0.45; }
+  100% { transform: translateY(112vh) rotate(340deg); opacity: 0; }
+}
+
+/* ── Tutorial ───────────────────────────────────────────────────────── */
+.steps {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 1.4rem;
+  text-align: left;
+}
+
+.steps__item {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.72rem 0.95rem;
+  background: var(--cream-deep);
+  border-radius: var(--radius);
+  font-size: 0.97rem;
+  animation: pop-in 0.4s ease both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+
+.steps__icon {
+  font-size: 1.3rem;
+  flex: none;
+}
+
+.rules {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1.2rem;
+  padding: 0.95rem 1.05rem;
+  text-align: left;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  background: #f4f0fa;
+  border-radius: var(--radius);
+}
+
+.rules strong {
+  color: var(--ink);
+}
+
+/* ── Results ────────────────────────────────────────────────────────── */
+.results__label {
+  margin-top: 1.4rem;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.results__score {
+  font-size: clamp(2.6rem, 11vw, 3.6rem);
+  font-weight: 800;
+  line-height: 1.05;
+  background: linear-gradient(120deg, var(--pink-deep), var(--lavender-deep));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: pop-in 0.5s 0.1s cubic-bezier(0.34, 1.6, 0.64, 1) both;
+}
+
+.results__stars {
+  margin-top: 0.5rem;
+  font-size: 1.5rem;
+  letter-spacing: 0.1em;
+}
+
+.star {
+  display: inline-block;
+  animation: pop-in 0.4s both;
+  animation-delay: calc(0.28s + var(--i) * 110ms);
+}
+
+.star.is-dim {
+  filter: grayscale(1);
+  opacity: 0.28;
+}
+
+.results__rating {
+  margin-top: 0.5rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--pink-deep);
+}
+
+.results__blurb {
+  margin-top: 0.2rem;
+  font-size: 0.93rem;
+  color: var(--ink-soft);
+}
+
+.results__new {
+  margin-top: 0.9rem;
+  padding: 0.55rem 1rem;
+  display: inline-block;
+  font-weight: 800;
+  color: #8a6a22;
+  background: linear-gradient(120deg, #fdf0cf, #fbe0b8);
+  border-radius: 999px;
+  animation: soft-pulse 1.3s ease-in-out infinite;
+}
+
+.results__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.6rem;
+  margin-top: 1.3rem;
+}
+
+.results__grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  padding: 0.75rem 0.6rem;
+  background: var(--cream-deep);
+  border-radius: var(--radius);
+}
+
+.results__grid span {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.results__grid strong {
+  font-size: 1.35rem;
+}
