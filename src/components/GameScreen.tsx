@@ -1,15 +1,12 @@
 import { useEffect } from 'react'
-import type { GameState } from '../hooks/useGameState'
+import { customerLimit, type GameState } from '../game/reducer'
 import type { FlowerId, Phase, RibbonId, WrappingId } from '../types'
 import { totalFlowers } from '../utils/recipeMatcher'
-import { BouquetPreview } from './BouquetPreview'
-import { Customer } from './Customer'
-import { FlowerSelector } from './FlowerSelector'
-import { Header } from './Header'
-import { OrderCard } from './OrderCard'
-import { RibbonSelector } from './RibbonSelector'
+import { CustomerArea } from './CustomerArea'
+import { GameHUD } from './GameHUD'
+import { PauseOverlay } from './PauseOverlay'
 import { ScorePopup } from './ScorePopup'
-import { WrappingSelector } from './WrappingSelector'
+import { WorkCounter } from './WorkCounter'
 
 interface Props {
   state: GameState
@@ -17,6 +14,9 @@ interface Props {
   onToggleMute: () => void
   actions: {
     goto: (phase: Phase) => void
+    pause: () => void
+    resume: () => void
+    focusCustomer: (key: number) => void
     addFlower: (id: FlowerId) => void
     removeFlower: (id: FlowerId) => void
     setWrapping: (id: WrappingId) => void
@@ -27,104 +27,84 @@ interface Props {
 }
 
 export function GameScreen({ state, muted, onToggleMute, actions }: Props) {
-  const customer = state.customer
-  const servable = customer !== null && (customer.mood === 'in' || customer.mood === 'idle')
+  const waiting = state.customers.filter((c) => c.mood === 'in' || c.mood === 'idle')
+  const hasCustomer = state.activeKey !== null
   const hasFlowers = totalFlowers(state.selectedFlowers) > 0
-  const canServe = servable && hasFlowers && state.wrapping !== null && state.ribbon !== null
+  const serveReady = hasCustomer && hasFlowers && state.wrapping !== null && state.ribbon !== null
+  const paused = state.phase === 'paused'
 
-  // Enter is a nice desktop shortcut for the big button.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' && canServe) {
-        event.preventDefault()
-        actions.serve()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [canServe, actions])
-
-  const hint = !servable
+  const serveHint = !hasCustomer
     ? 'Waiting…'
     : !hasFlowers
-      ? 'Add flowers first'
+      ? 'Add flowers'
       : !state.wrapping
-        ? 'Pick a wrapping'
+        ? 'Pick a wrap'
         : !state.ribbon
           ? 'Pick a ribbon'
           : null
 
+  // Enter serves, Escape pauses — nice on desktop, harmless on touch.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && serveReady && !paused) {
+        event.preventDefault()
+        actions.serve()
+      } else if (event.key === 'Escape') {
+        event.preventDefault()
+        if (paused) actions.resume()
+        else actions.pause()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [serveReady, paused, actions])
+
   return (
     <div className="screen screen--game">
-      <Header
+      <GameHUD
         score={state.score}
         timeMs={state.timeMs}
         combo={state.combo}
+        completedOrders={state.completedOrders}
+        waitingCount={waiting.length}
         muted={muted}
         onToggleMute={onToggleMute}
-        onQuit={() => actions.goto('menu')}
+        onPause={actions.pause}
       />
 
-      <main className="game">
-        <div className="game__top">
-          <div className="panel panel--counter">
-            <Customer customer={customer} />
-            <OrderCard
-              recipe={customer?.recipe ?? null}
-              selectedFlowers={state.selectedFlowers}
-              wrapping={state.wrapping}
-              ribbon={state.ribbon}
-            />
-          </div>
+      <main className="stage">
+        <CustomerArea
+          customers={state.customers}
+          activeKey={state.activeKey}
+          slots={customerLimit(state.elapsedMs)}
+          selectedFlowers={state.selectedFlowers}
+          wrapping={state.wrapping}
+          ribbon={state.ribbon}
+          onFocus={actions.focusCustomer}
+        />
 
-          <div className="panel panel--preview">
-            <BouquetPreview
-              flowers={state.selectedFlowers}
-              wrapping={state.wrapping}
-              ribbon={state.ribbon}
-              burstKey={state.burstKey}
-              shakeKey={state.shakeKey}
-            />
-          </div>
-        </div>
-
-        <div className="panel panel--tray">
-          <FlowerSelector
-            selected={state.selectedFlowers}
-            onAdd={actions.addFlower}
-            onRemove={actions.removeFlower}
-            disabled={!servable}
-          />
-
-          <div className="tray-row">
-            <WrappingSelector
-              selected={state.wrapping}
-              onSelect={actions.setWrapping}
-              disabled={!servable}
-            />
-            <RibbonSelector
-              selected={state.ribbon}
-              onSelect={actions.setRibbon}
-              disabled={!servable}
-            />
-          </div>
-
-          <div className="actions">
-            <button
-              className="btn btn--ghost btn--sm"
-              onClick={actions.clear}
-              disabled={!servable || (!hasFlowers && !state.wrapping && !state.ribbon)}
-            >
-              Clear
-            </button>
-            <button className="btn btn--primary btn--xl" onClick={actions.serve} disabled={!canServe}>
-              {canServe ? '💐 Make Bouquet' : (hint ?? 'Make Bouquet')}
-            </button>
-          </div>
-        </div>
+        <WorkCounter
+          selectedFlowers={state.selectedFlowers}
+          wrapping={state.wrapping}
+          ribbon={state.ribbon}
+          burstKey={state.burstKey}
+          shakeKey={state.shakeKey}
+          hasCustomer={hasCustomer}
+          serveReady={serveReady}
+          serveHint={serveHint}
+          canClear={hasFlowers || state.wrapping !== null || state.ribbon !== null}
+          onAddFlower={actions.addFlower}
+          onRemoveFlower={actions.removeFlower}
+          onSetWrapping={actions.setWrapping}
+          onSetRibbon={actions.setRibbon}
+          onClear={actions.clear}
+          onServe={actions.serve}
+        />
       </main>
 
       <ScorePopup popups={state.popups} feedback={state.feedback} />
+
+      {paused && <PauseOverlay onResume={actions.resume} onMenu={() => actions.goto('menu')} />}
     </div>
   )
 }

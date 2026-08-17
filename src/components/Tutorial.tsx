@@ -4,12 +4,12 @@ interface Props {
 }
 
 const STEPS = [
-  { icon: '👀', text: 'Read the customer’s request.' },
-  { icon: '🌷', text: 'Pick the correct flowers — quantities matter!' },
-  { icon: '📦', text: 'Choose the ribbon and the wrapping.' },
-  { icon: '💐', text: 'Tap Make Bouquet to serve them.' },
-  { icon: '✨', text: 'Earn points, and win seconds back on the clock.' },
-  { icon: '🔥', text: 'Keep your combo alive for a big multiplier!' },
+  { icon: '👀', text: 'Read the order ticket above each customer.' },
+  { icon: '🪣', text: 'Tap the flower buckets — quantities matter!' },
+  { icon: '📦', text: 'Pick the wrapping roll and the ribbon spool.' },
+  { icon: '💐', text: 'Hit Serve Customer to hand the bouquet over.' },
+  { icon: '👥', text: 'Busy? Tap another customer to switch to their order.' },
+  { icon: '🔥', text: 'Perfect bouquets build your combo multiplier!' },
 ]
 
 export function Tutorial({ onBack, onStart }: Props) {
@@ -37,7 +37,11 @@ export function Tutorial({ onBack, onStart }: Props) {
           <p>
             ❤️ Every customer has patience. If it runs out they leave — and your combo resets.
           </p>
-          <p>🌟 Bigger, fancier bouquets unlock as your score climbs.</p>
+          <p>
+            🌼 Close counts! A bouquet that isn’t quite right still pays, scaled by how well it
+            matches. Only a flawless one cashes in the combo.
+          </p>
+          <p>🌟 Bigger bouquets and busier queues unlock as your score climbs.</p>
         </div>
 
         <div className="menu-card__buttons">

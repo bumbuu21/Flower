@@ -21,7 +21,7 @@ export function useGameState() {
     if (state.resultKey === lastResultKey.current) return
     lastResultKey.current = state.resultKey
     if (state.lastResult === 'perfect') playSound('perfect')
-    else if (state.lastResult === 'partial') playSound('correct')
+    else if (state.lastResult === 'good') playSound('correct')
     else playSound('wrong')
   }, [state.resultKey, state.lastResult])
 
@@ -66,6 +66,18 @@ export function useGameState() {
       start: () => {
         playSound('click')
         dispatch({ type: 'START' })
+      },
+      pause: () => {
+        playSound('click')
+        dispatch({ type: 'PAUSE' })
+      },
+      resume: () => {
+        playSound('click')
+        dispatch({ type: 'RESUME' })
+      },
+      focusCustomer: (key: number) => {
+        playSound('click')
+        dispatch({ type: 'FOCUS_CUSTOMER', key })
       },
       addFlower: (id: FlowerId) => {
         playSound('pick')

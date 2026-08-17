@@ -6,6 +6,7 @@ interface Props {
   completedOrders: number
   perfectOrders: number
   bestCombo: number
+  timeGainedMs: number
   best: BestRun
   isNewHighScore: boolean
   onPlayAgain: () => void
@@ -17,6 +18,7 @@ export function GameOver({
   completedOrders,
   perfectOrders,
   bestCombo,
+  timeGainedMs,
   best,
   isNewHighScore,
   onPlayAgain,
@@ -67,6 +69,10 @@ export function GameOver({
             <strong>x{bestCombo}</strong>
           </div>
           <div>
+            <span>Time bonuses</span>
+            <strong>+{Math.round(timeGainedMs / 1000)}s</strong>
+          </div>
+          <div className="results__grid-wide">
             <span>Best ever</span>
             <strong>{best.highScore.toLocaleString()}</strong>
           </div>

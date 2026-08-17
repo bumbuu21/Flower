@@ -1,5 +1,5 @@
 import { CONFIG } from '../data/config'
-import type { MatchKind, Recipe, ScoreBreakdown } from '../types'
+import type { MatchResult, Recipe, ScoreBreakdown } from '../types'
 
 /**
  * Combo multiplier. Deliberately gentle so a long streak feels great
@@ -21,14 +21,17 @@ export function patienceFraction(patienceMs: number, patienceMaxMs: number): num
 /**
  * Turn a match into points and time.
  * `combo` is the streak *after* this order is counted (1 for the first perfect).
+ *
+ * A good-but-imperfect bouquet still pays, scaled by quality — that's what
+ * gives players room to learn instead of an all-or-nothing wall.
  */
 export function computeScore(
   recipe: Recipe,
-  kind: MatchKind,
+  match: MatchResult,
   patienceFrac: number,
   combo: number,
 ): ScoreBreakdown {
-  if (kind === 'wrong') {
+  if (match.kind === 'poor') {
     return {
       base: 0,
       perfectBonus: 0,
@@ -39,22 +42,12 @@ export function computeScore(
     }
   }
 
-  if (kind === 'partial') {
-    const base = Math.round(recipe.baseScore * CONFIG.partialScoreRatio)
-    return {
-      base,
-      perfectBonus: 0,
-      speedBonus: 0,
-      multiplier: 1,
-      total: base,
-      timeBonusMs: CONFIG.partialTimeBonusMs,
-    }
-  }
-
-  const base = recipe.baseScore
-  const perfectBonus = CONFIG.perfectBonus
-  const speedBonus = Math.round(CONFIG.maxSpeedBonus * patienceFrac)
-  const multiplier = comboMultiplier(combo)
+  const isPerfect = match.kind === 'perfect'
+  const base = Math.round(recipe.baseScore * match.quality)
+  const perfectBonus = isPerfect ? CONFIG.perfectBonus : 0
+  const speedBonus = Math.round(CONFIG.maxSpeedBonus * patienceFrac * match.quality)
+  // Only a flawless bouquet cashes in the combo multiplier.
+  const multiplier = isPerfect ? comboMultiplier(combo) : 1
   const total = Math.round((base + perfectBonus + speedBonus) * multiplier)
 
   return {
@@ -63,7 +56,7 @@ export function computeScore(
     speedBonus,
     multiplier,
     total,
-    timeBonusMs: CONFIG.perfectTimeBonusMs,
+    timeBonusMs: isPerfect ? CONFIG.perfectTimeBonusMs : CONFIG.goodTimeBonusMs,
   }
 }
 

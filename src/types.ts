@@ -48,16 +48,23 @@ export interface Recipe {
   baseScore: number
 }
 
+export type HairStyle = 'long' | 'bob' | 'bun' | 'curly' | 'short' | 'ponytail' | 'twintails'
+
 export interface CustomerProfile {
   id: string
   name: string
-  avatar: string
-  /** Skin/face tint for the little CSS character. */
-  tint: string
   personality: string
+  /** Palette for the little SVG character. */
+  skin: string
+  hair: string
+  hairStyle: HairStyle
+  shirt: string
   /** Spoken lines; one is picked at random when they walk in. */
   lines: string[]
 }
+
+/** Drives the character's face. */
+export type CustomerMood = 'idle' | 'worried' | 'happy' | 'sad'
 
 /** A customer standing at the counter, with their order and patience. */
 export interface ActiveCustomer {
@@ -69,15 +76,20 @@ export interface ActiveCustomer {
   patienceMaxMs: number
   /** 'in' → walking in, 'idle' → waiting, 'happy' | 'sad' → leaving. */
   mood: 'in' | 'idle' | 'happy' | 'sad'
+  /** Counts down the leave animation once mood is 'happy' or 'sad'. */
+  leaveMs: number
 }
 
-export type MatchKind = 'perfect' | 'partial' | 'wrong'
+export type MatchKind = 'perfect' | 'good' | 'poor'
 
 export interface MatchResult {
   kind: MatchKind
-  flowersMatch: boolean
+  /** 0–1: how well the stems match, counting both missing and extra flowers. */
+  flowerAccuracy: number
   wrappingMatch: boolean
   ribbonMatch: boolean
+  /** 0–1 overall, blending flower accuracy with the wrapping and ribbon. */
+  quality: number
 }
 
 export interface ScoreBreakdown {
@@ -99,4 +111,4 @@ export interface Popup {
   bornAt: number
 }
 
-export type Phase = 'menu' | 'howto' | 'playing' | 'gameover'
+export type Phase = 'menu' | 'howto' | 'playing' | 'paused' | 'gameover'

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { BestRun } from '../utils/storage'
+import { ShopSign } from './ShopSign'
 
 interface Props {
   best: BestRun
@@ -16,6 +17,11 @@ export function MainMenu({ best, onStart, onHowTo, muted, onToggleMute }: Props)
 
   return (
     <div className="screen screen--menu">
+      <div className="menu-scene" aria-hidden="true">
+        <img src="/shop-front.png" alt="" decoding="async" />
+        <div className="menu-scene__scrim" />
+      </div>
+
       <div className="petals" aria-hidden="true">
         {PETALS.map((petal, i) => (
           <span key={i} className="petals__item" style={{ ['--i' as string]: i }}>
@@ -31,6 +37,8 @@ export function MainMenu({ best, onStart, onHowTo, muted, onToggleMute }: Props)
       >
         {muted ? '🔇' : '🔊'}
       </button>
+
+      <ShopSign variant="hero" />
 
       <div className="menu-card">
         <h1 className="title">

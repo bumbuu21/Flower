@@ -26,7 +26,7 @@ export default function App() {
         <Tutorial onBack={() => actions.goto('menu')} onStart={actions.start} />
       )}
 
-      {state.phase === 'playing' && (
+      {(state.phase === 'playing' || state.phase === 'paused') && (
         <GameScreen state={state} muted={muted} onToggleMute={toggleMute} actions={actions} />
       )}
 
@@ -36,6 +36,7 @@ export default function App() {
           completedOrders={state.completedOrders}
           perfectOrders={state.perfectOrders}
           bestCombo={state.bestCombo}
+          timeGainedMs={state.timeGainedMs}
           best={state.best}
           isNewHighScore={state.isNewHighScore}
           onPlayAgain={actions.start}

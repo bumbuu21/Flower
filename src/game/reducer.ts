@@ -17,8 +17,6 @@ import { saveBest, type BestRun } from '../utils/storage'
 
 export const POPUP_LIFE_MS = 1300
 export const FEEDBACK_LIFE_MS = 1100
-export const WALK_IN_MS = 420
-export const LEAVE_MS = 620
 
 export interface GameState {
   phase: Phase
@@ -29,9 +27,13 @@ export interface GameState {
   bestCombo: number
   completedOrders: number
   perfectOrders: number
+  /** Total seconds won back over the run, for the results screen. */
+  timeGainedMs: number
 
-  customer: ActiveCustomer | null
-  /** Countdown until the next customer walks in, or until the current one exits. */
+  /** Everyone at the counter, including those playing their leave animation. */
+  customers: ActiveCustomer[]
+  /** Which customer the bouquet on the table is being built for. */
+  activeKey: number | null
   spawnInMs: number
 
   selectedFlowers: Record<FlowerId, number>
@@ -40,9 +42,9 @@ export interface GameState {
 
   popups: Popup[]
   feedback: { text: string; tone: MatchKind | 'left'; key: number } | null
-  /** Bumped on a wrong answer to retrigger the shake animation. */
+  /** Bumped on a bad order to retrigger the shake animation. */
   shakeKey: number
-  /** Bumped on a perfect answer to retrigger the sparkle burst. */
+  /** Bumped on a perfect order to retrigger the sparkle burst. */
   burstKey: number
   /** Bumped every time an order is resolved; drives one-shot sound effects. */
   resultKey: number
@@ -55,7 +57,10 @@ export interface GameState {
 export type Action =
   | { type: 'GOTO'; phase: Phase }
   | { type: 'START' }
+  | { type: 'PAUSE' }
+  | { type: 'RESUME' }
   | { type: 'TICK'; dt: number }
+  | { type: 'FOCUS_CUSTOMER'; key: number }
   | { type: 'ADD_FLOWER'; id: FlowerId }
   | { type: 'REMOVE_FLOWER'; id: FlowerId }
   | { type: 'SET_WRAPPING'; id: WrappingId }
@@ -84,7 +89,9 @@ export function initialState(best: BestRun): FullState {
     bestCombo: 0,
     completedOrders: 0,
     perfectOrders: 0,
-    customer: null,
+    timeGainedMs: 0,
+    customers: [],
+    activeKey: null,
     spawnInMs: 500,
     selectedFlowers: emptyFlowerCounts(),
     wrapping: null,
@@ -106,9 +113,38 @@ function ramp(elapsedMs: number, overMs: number): number {
   return Math.max(0, Math.min(1, elapsedMs / overMs))
 }
 
+/** A customer who is still waiting — not one on their way out. */
+function isWaiting(customer: ActiveCustomer): boolean {
+  return customer.mood === 'in' || customer.mood === 'idle'
+}
+
+/** How many customers the shop lets in at once right now. */
+export function customerLimit(elapsedMs: number): number {
+  let max = 1
+  for (const step of CONFIG.customerRamp) {
+    if (elapsedMs >= step.afterMs) max = step.max
+  }
+  return Math.min(max, CONFIG.maxCustomerSlots)
+}
+
 function spawnDelay(elapsedMs: number): number {
   const p = ramp(elapsedMs, CONFIG.spawnRampMs)
   return CONFIG.spawnDelayStartMs + (CONFIG.spawnDelayEndMs - CONFIG.spawnDelayStartMs) * p
+}
+
+/**
+ * Keeps `activeKey` pointing at someone who is actually still waiting.
+ * The bouquet on the table is deliberately left alone — it belongs to the
+ * table, not to a customer, so nobody loses their work when the queue shifts.
+ */
+function normalizeActive(state: FullState): FullState {
+  const stillThere = state.customers.some((c) => c.key === state.activeKey && isWaiting(c))
+  if (stillThere) return state
+
+  const next = state.customers.find(isWaiting) ?? null
+  if ((next?.key ?? null) === state.activeKey) return state
+
+  return { ...state, activeKey: next?.key ?? null }
 }
 
 function spawnCustomer(state: FullState): FullState {
@@ -126,15 +162,13 @@ function spawnCustomer(state: FullState): FullState {
     patienceMs: patienceMax,
     patienceMaxMs: patienceMax,
     mood: 'in',
+    leaveMs: 0,
   }
 
   return {
     ...state,
-    customer,
-    spawnInMs: 0,
-    selectedFlowers: emptyFlowerCounts(),
-    wrapping: null,
-    ribbon: null,
+    customers: [...state.customers, customer],
+    spawnInMs: spawnDelay(state.elapsedMs),
     _: { ...state._, customerSeq: key, lastRecipeId: recipe.id, lastCustomerId: profile.id },
   }
 }
@@ -159,7 +193,7 @@ function endGame(state: FullState): FullState {
     bestPerfect: Math.max(state.best.bestPerfect, state.perfectOrders),
   }
   saveBest(best)
-  return { ...state, phase: 'gameover', timeMs: 0, customer: null, best, isNewHighScore: isNew }
+  return { ...state, phase: 'gameover', timeMs: 0, customers: [], activeKey: null, best, isNewHighScore: isNew }
 }
 
 function tick(state: FullState, dt: number): FullState {
@@ -181,48 +215,62 @@ function tick(state: FullState, dt: number): FullState {
   }
 
   // ── customer lifecycle ──────────────────────────────────────────────
-  const customer = next.customer
-  if (customer) {
+  let walkedOut = 0
+  const customers: ActiveCustomer[] = []
+
+  for (const customer of next.customers) {
     if (customer.mood === 'in') {
       const patienceMs = customer.patienceMs - dt
-      next.customer =
-        patienceMs <= customer.patienceMaxMs - WALK_IN_MS
-          ? { ...customer, mood: 'idle', patienceMs }
-          : { ...customer, patienceMs }
-    } else if (customer.mood === 'idle') {
-      const patienceMs = customer.patienceMs - dt
-      if (patienceMs <= 0) {
-        // Out of patience — they wander off, and the combo goes with them.
-        next.customer = { ...customer, patienceMs: 0, mood: 'sad' }
-        next.spawnInMs = LEAVE_MS
-        next.combo = 0
-        next.lastResult = 'wrong'
-        next.resultKey += 1
-        next.feedback = { text: 'Aww… they left!', tone: 'left', key: next.resultKey }
-        next._ = { ...next._, feedbackMs: FEEDBACK_LIFE_MS }
-      } else {
-        next.customer = { ...customer, patienceMs }
-      }
-    } else {
-      // 'happy' or 'sad' — playing the leave animation before the next arrival.
-      next.spawnInMs -= dt
-      if (next.spawnInMs <= 0) {
-        next.customer = null
-        next.spawnInMs = spawnDelay(next.elapsedMs)
-      }
+      const arrived = patienceMs <= customer.patienceMaxMs - CONFIG.walkInMs
+      customers.push({ ...customer, patienceMs, mood: arrived ? 'idle' : 'in' })
+      continue
     }
-  } else {
+
+    if (customer.mood === 'idle') {
+      const patienceMs = customer.patienceMs - dt
+      if (patienceMs > 0) {
+        customers.push({ ...customer, patienceMs })
+      } else {
+        // Out of patience — they wander off, and the combo goes with them.
+        walkedOut += 1
+        customers.push({ ...customer, patienceMs: 0, mood: 'sad', leaveMs: CONFIG.leaveMs })
+      }
+      continue
+    }
+
+    // 'happy' or 'sad' — playing the leave animation, then gone.
+    const leaveMs = customer.leaveMs - dt
+    if (leaveMs > 0) customers.push({ ...customer, leaveMs })
+  }
+
+  next.customers = customers
+
+  if (walkedOut > 0) {
+    next.combo = 0
+    next.score = Math.max(0, next.score - CONFIG.walkOutPenalty * walkedOut)
+    next.lastResult = 'poor'
+    next.resultKey += 1
+    next.feedback = { text: 'Aww… they left!', tone: 'left', key: next.resultKey }
+    next._ = { ...next._, feedbackMs: FEEDBACK_LIFE_MS }
+    next = addPopup(next, `-${CONFIG.walkOutPenalty * walkedOut}`, 'bad')
+  }
+
+  // ── arrivals ────────────────────────────────────────────────────────
+  const waiting = next.customers.filter(isWaiting).length
+  if (waiting < customerLimit(next.elapsedMs)) {
     next.spawnInMs -= dt
     if (next.spawnInMs <= 0) next = spawnCustomer(next)
   }
+
+  next = normalizeActive(next)
 
   if (next.timeMs <= 0) next = endGame(next)
   return next
 }
 
 function serve(state: FullState): FullState {
-  const customer = state.customer
-  if (!customer || customer.mood === 'happy' || customer.mood === 'sad') return state
+  const customer = state.customers.find((c) => c.key === state.activeKey && isWaiting(c))
+  if (!customer) return state
   if (totalFlowers(state.selectedFlowers) === 0) return state
   if (!state.wrapping || !state.ribbon) return state
 
@@ -233,37 +281,41 @@ function serve(state: FullState): FullState {
   })
 
   const frac = patienceFraction(customer.patienceMs, customer.patienceMaxMs)
-  const combo =
-    match.kind === 'perfect' ? state.combo + 1 : match.kind === 'partial' ? state.combo : 0
-  const breakdown = computeScore(customer.recipe, match.kind, frac, combo)
+  const combo = match.kind === 'perfect' ? state.combo + 1 : match.kind === 'good' ? state.combo : 0
+  const breakdown = computeScore(customer.recipe, match, frac, combo)
 
   let next: FullState = {
     ...state,
     score: Math.max(0, state.score + breakdown.total),
     combo,
     bestCombo: Math.max(state.bestCombo, combo),
-    completedOrders: state.completedOrders + (match.kind === 'wrong' ? 0 : 1),
+    completedOrders: state.completedOrders + (match.kind === 'poor' ? 0 : 1),
     perfectOrders: state.perfectOrders + (match.kind === 'perfect' ? 1 : 0),
     timeMs: Math.min(CONFIG.maxTimeMs, state.timeMs + breakdown.timeBonusMs),
-    customer: { ...customer, mood: match.kind === 'wrong' ? 'sad' : 'happy' },
-    spawnInMs: LEAVE_MS,
+    timeGainedMs:
+      state.timeGainedMs +
+      Math.min(breakdown.timeBonusMs, CONFIG.maxTimeMs - state.timeMs),
+    customers: state.customers.map((c) =>
+      c.key === customer.key
+        ? { ...c, mood: match.kind === 'poor' ? 'sad' : 'happy', leaveMs: CONFIG.leaveMs }
+        : c,
+    ),
     selectedFlowers: emptyFlowerCounts(),
     wrapping: null,
     ribbon: null,
     lastResult: match.kind,
     resultKey: state.resultKey + 1,
-    shakeKey: match.kind === 'wrong' ? state.shakeKey + 1 : state.shakeKey,
+    shakeKey: match.kind === 'poor' ? state.shakeKey + 1 : state.shakeKey,
     burstKey: match.kind === 'perfect' ? state.burstKey + 1 : state.burstKey,
   }
 
+  const percent = Math.round(match.flowerAccuracy * 100)
   const feedbackText =
     match.kind === 'perfect'
       ? 'PERFECT! ✨'
-      : match.kind === 'partial'
-        ? match.wrappingMatch
-          ? 'Lovely, but wrong ribbon 🎀'
-          : 'Lovely, but wrong wrap 📦'
-        : 'Wrong bouquet! 😢'
+      : match.kind === 'good'
+        ? `Good! ${percent}% match`
+        : 'Oops! Wrong bouquet 😢'
 
   next.feedback = { text: feedbackText, tone: match.kind, key: next.resultKey }
   next._ = { ...next._, feedbackMs: FEEDBACK_LIFE_MS }
@@ -281,7 +333,7 @@ function serve(state: FullState): FullState {
     next = addPopup(next, `🔥 COMBO x${combo}!`, 'combo')
   }
 
-  return next
+  return normalizeActive(next)
 }
 
 export function reducer(state: FullState, action: Action): FullState {
@@ -292,11 +344,25 @@ export function reducer(state: FullState, action: Action): FullState {
     case 'START':
       return { ...initialState(state.best), phase: 'playing', spawnInMs: 350 }
 
+    case 'PAUSE':
+      return state.phase === 'playing' ? { ...state, phase: 'paused' } : state
+
+    case 'RESUME':
+      return state.phase === 'paused' ? { ...state, phase: 'playing' } : state
+
     case 'TICK':
       return state.phase === 'playing' ? tick(state, action.dt) : state
 
+    case 'FOCUS_CUSTOMER': {
+      if (state.phase !== 'playing' || action.key === state.activeKey) return state
+      const target = state.customers.find((c) => c.key === action.key)
+      if (!target || !isWaiting(target)) return state
+      // The bouquet stays on the table — you're just choosing who to hand it to.
+      return { ...state, activeKey: action.key }
+    }
+
     case 'ADD_FLOWER': {
-      if (state.phase !== 'playing') return state
+      if (state.phase !== 'playing' || state.activeKey === null) return state
       const current = state.selectedFlowers[action.id]
       if (current >= MAX_PER_FLOWER) return state
       return { ...state, selectedFlowers: { ...state.selectedFlowers, [action.id]: current + 1 } }
@@ -310,11 +376,11 @@ export function reducer(state: FullState, action: Action): FullState {
     }
 
     case 'SET_WRAPPING':
-      if (state.phase !== 'playing') return state
+      if (state.phase !== 'playing' || state.activeKey === null) return state
       return { ...state, wrapping: state.wrapping === action.id ? null : action.id }
 
     case 'SET_RIBBON':
-      if (state.phase !== 'playing') return state
+      if (state.phase !== 'playing' || state.activeKey === null) return state
       return { ...state, ribbon: state.ribbon === action.id ? null : action.id }
 
     case 'CLEAR':

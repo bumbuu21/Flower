@@ -1,60 +1,73 @@
-import type { ActiveCustomer } from '../types'
+import type { ActiveCustomer, CustomerMood, FlowerId, RibbonId, WrappingId } from '../types'
 import { patienceFraction } from '../utils/scoring'
-
-const HEARTS = 5
+import { CustomerAvatar } from './CustomerAvatar'
+import { OrderBubble } from './OrderBubble'
 
 interface Props {
-  customer: ActiveCustomer | null
+  customer: ActiveCustomer
+  active: boolean
+  selectedFlowers: Record<FlowerId, number>
+  wrapping: WrappingId | null
+  ribbon: RibbonId | null
+  onFocus: (key: number) => void
 }
 
-export function Customer({ customer }: Props) {
-  if (!customer) {
-    return (
-      <div className="customer customer--empty">
-        <div className="customer__waiting">
-          <span className="customer__dots">
-            <i /> <i /> <i />
-          </span>
-          <p>Next customer is on the way…</p>
-        </div>
-      </div>
-    )
-  }
+const WORRY_AT = 0.35
 
+export function Customer({ customer, active, selectedFlowers, wrapping, ribbon, onFocus }: Props) {
   const frac = patienceFraction(customer.patienceMs, customer.patienceMaxMs)
-  const heartsLeft = Math.ceil(frac * HEARTS)
-  const worried = frac <= 0.35 && customer.mood === 'idle'
+  const worried = frac <= WORRY_AT && customer.mood === 'idle'
+  const leaving = customer.mood === 'happy' || customer.mood === 'sad'
 
-  const face =
-    customer.mood === 'happy' ? '😍' : customer.mood === 'sad' ? '😞' : worried ? '😰' : '🙂'
+  const mood: CustomerMood =
+    customer.mood === 'happy'
+      ? 'happy'
+      : customer.mood === 'sad'
+        ? 'sad'
+        : worried
+          ? 'worried'
+          : 'idle'
 
   return (
-    <div
-      className={`customer customer--${customer.mood}${worried ? ' is-worried' : ''}`}
-      key={customer.key}
+    <button
+      type="button"
+      className={[
+        'customer',
+        `customer--${customer.mood}`,
+        active ? 'is-active' : '',
+        worried ? 'is-worried' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onClick={() => onFocus(customer.key)}
+      disabled={leaving}
+      aria-pressed={active}
+      aria-label={`${customer.profile.name} — ${customer.recipe.name}`}
     >
-      <div className="customer__avatar" style={{ background: customer.profile.tint }}>
-        <span className="customer__person">{customer.profile.avatar}</span>
-        <span className="customer__mood">{face}</span>
+      <OrderBubble
+        recipe={customer.recipe}
+        selectedFlowers={selectedFlowers}
+        wrapping={wrapping}
+        ribbon={ribbon}
+        active={active}
+      />
+
+      <div className="customer__person">
+        <CustomerAvatar profile={customer.profile} mood={mood} />
+        {worried && <span className="customer__hurry">Hurry!</span>}
+        {customer.mood === 'happy' && (
+          <span className="customer__reaction" aria-hidden="true">
+            💖
+          </span>
+        )}
       </div>
 
-      <div className="customer__info">
-        <div className="customer__nameline">
-          <span className="customer__name">{customer.profile.name}</span>
-          <span className="customer__tag">{customer.profile.personality}</span>
-        </div>
-
-        <div className="bubble">{customer.line}</div>
-
-        <div className="patience" aria-label={`Patience ${heartsLeft} of ${HEARTS}`}>
-          {Array.from({ length: HEARTS }, (_, i) => (
-            <span key={i} className={`patience__heart${i < heartsLeft ? '' : ' is-gone'}`}>
-              {i < heartsLeft ? '❤️' : '🤍'}
-            </span>
-          ))}
-          {worried && <span className="patience__hurry">Hurry!</span>}
+      <div className="customer__foot">
+        <span className="customer__name">{customer.profile.name}</span>
+        <div className={`patience${worried ? ' is-low' : ''}`}>
+          <div className="patience__fill" style={{ transform: `scaleX(${frac})` }} />
         </div>
       </div>
-    </div>
+    </button>
   )
 }
